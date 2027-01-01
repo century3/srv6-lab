@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 650" width="1200" height="650" role="img" aria-labelledby="title desc">
+  <title id="title">SRv6 动态 TE 实验拓扑</title>
+  <desc id="desc">H1 到 H2 的业务经 R1、R2 或 R3、R4。R1 到 R2 的背景流仅占用上分支。控制器读取 R1 出口和 H2 接收计数器，并在 R1 更新 SID 列表。</desc>
+  <defs>
+    <style>
+      text { font-family: "Segoe UI","Microsoft YaHei","Noto Sans CJK SC",sans-serif; font-size: 18px; fill: #20324a; text-anchor: middle }
+      .name { font-size: 24px; font-weight: 700 }
+      .small { font-size: 16px }
+      .blue { fill: #1556ae }
+      .green { fill: #007360 }
+      .orange { fill: #a5400a }
+      .ctrl { fill: #6940a5 }
+      .wire { fill: none; stroke-width: 4; stroke-linejoin: round }
+    </style>
+    <marker id="blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#2165be"/></marker>
+    <marker id="green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#07836e"/></marker>
+    <marker id="orange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#d55913"/></marker>
+    <marker id="purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 10 5 0 10Z" fill="#8059b5"/></marker>
+  </defs>
+  <rect width="1200" height="650" rx="20" fill="#f5f8fc"/>
+  <text x="600" y="42" class="name">SRv6 动态 TE  ·  按出口负载切换业务去程</text>
+  <rect x="380" y="68" width="440" height="84" rx="14" fill="#efe9fc" stroke="#8059b5"/>
+  <text x="600" y="101" class="name ctrl">Python 动态 TE 控制器</text>
+  <text x="600" y="131" class="ctrl">约每秒采样一次 · 连续 3 次满足条件后切换</text>
+  <g fill="none" stroke="#8059b5" stroke-width="2.5" stroke-dasharray="7 6" marker-end="url(#purple)">
+    <path d="M378 109H270V326" marker-start="url(#purple)"/>
+    <path d="M1110 327V109H822"/>
+  </g>
+  <text x="150" y="158" class="ctrl">读取两个出口的 TX</text>
+  <text x="150" y="185" class="ctrl">下发 SID 列表</text>
+  <text x="968" y="158" class="ctrl">读取 H2 的 RX</text>
+  <g class="wire">
+    <path d="M154 370H203 M995 370H1045" stroke="#52657c"/>
+    <path d="M335 349H355V231H510" stroke="#2165be" marker-end="url(#blue)"/>
+    <path d="M690 231H845V349H865" stroke="#2165be" marker-end="url(#blue)"/>
+    <path d="M335 391H355V501H510" stroke="#07836e" marker-end="url(#green)"/>
+    <path d="M690 501H845V391H865" stroke="#07836e" marker-end="url(#green)"/>
+    <path d="M335 361H375V255H510" stroke="#d55913" stroke-dasharray="8 5" marker-end="url(#orange)"/>
+  </g>
+  <g fill="#fff" stroke="#9baec4" stroke-width="2">
+    <rect x="25" y="328" width="130" height="84" rx="14"/>
+    <rect x="205" y="328" width="130" height="84" rx="14"/>
+    <rect x="865" y="328" width="130" height="84" rx="14"/>
+    <rect x="1045" y="328" width="130" height="84" rx="14"/>
+    <rect x="510" y="195" width="180" height="84" rx="14" fill="#e5efff" stroke="#2165be"/>
+    <rect x="510" y="459" width="180" height="84" rx="14" fill="#def6ef" stroke="#07836e"/>
+  </g>
+  <g class="name">
+    <text class="name" x="90" y="363">H1</text><text class="name" x="270" y="363">R1</text>
+    <text class="name blue" x="600" y="229">R2 · End</text>
+    <text class="name green" x="600" y="493">R3 · End</text>
+    <text class="name" x="930" y="363">R4</text><text class="name" x="1110" y="363">H2</text>
+  </g>
+  <text x="90" y="392">5 Mbit/s</text><text x="270" y="392">SRv6 封装</text>
+  <text x="600" y="259" class="blue">fc00:2::1</text><text x="600" y="523" class="green">fc00:3::1</text>
+  <text x="930" y="392">End.DX6</text><text x="1110" y="392">业务接收</text>
+  <text x="930" y="441" class="small">fc00:4::1</text>
+  <text x="430" y="213" class="small blue">eth1 · 20 Mbit/s</text>
+  <text x="430" y="530" class="small green">eth2 · 20 Mbit/s</text>
+  <text x="767" y="213" class="blue">首选 / 回切</text>
+  <text x="767" y="530" class="green">高负载绕行</text>
+  <text x="600" y="335" class="orange">背景流 12 Mbit/s · 仅 R1 → R2</text>
+  <text x="600" y="374" class="blue">R2 方向 ≥ 80% 且 R3 容量充足 → 改道</text>
+  <text x="600" y="408" class="green">保持至少 5 秒，预计回迁负载 &lt; 60% → 回切</text>
+  <rect x="25" y="578" width="1150" height="50" rx="12" fill="#e7edf6"/>
+  <text x="600" y="610">实线：业务去程（两条分支择一）　　<tspan class="orange">橙色虚线：背景流</tspan>　　<tspan class="ctrl">紫色虚线：采样与控制，非物理链路</tspan></text>
+</svg>
