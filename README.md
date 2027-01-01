@@ -75,7 +75,24 @@ H1 始终向 `2001:db8:40::10` 发包。变化发生在 R1，不需要修改 H1 
 
 R3 执行 `End` 时，`Segments Left` 从 1 减到 0，但 SRH 仍在，所以 [R4 入方向抓包](./captures/dx6.pcap) 的外层 `Next Header` 仍是 43。R4 执行 `End.DX6` 后，外层 IPv6 头和 SRH 一起移除。[H2 收到的包](./captures/inner.pcap) 只剩原来的内层 IPv6 头和 ICMPv6，看到的 `58` 来自内层头，并不是把外层的 `43` 改成了 `58`。
 
-其他常见值：`6` 表示 TCP，`17` 表示 UDP，`44` 表示 IPv6 分片头，`59` 表示没有下一个头部。完整列表见 [IANA 协议号注册表](https://www.iana.org/assignments/protocol-numbers/protocol-numbers.xhtml)。
+#### 常见 Next Header 值对照表
+
+| Next Header 值 | 十六进制 | 含义 |
+|---:|---|---|
+| 0 | 0x00 | Hop-by-Hop Options |
+| 4 | 0x04 | IPv4 封装 |
+| 6 | 0x06 | TCP |
+| 17 | 0x11 | UDP |
+| 41 | 0x29 | IPv6 封装 |
+| **43** | **0x2B** | **Routing Header（路由扩展头）** |
+| 44 | 0x2C | Fragment Header（分片头） |
+| 47 | 0x2F | GRE |
+| 50 | 0x32 | ESP |
+| 58 | 0x3A | ICMPv6 |
+| 59 | 0x3B | No Next Header |
+| 60 | 0x3C | Destination Options |
+
+完整列表见 [IANA 协议号注册表](https://www.iana.org/assignments/protocol-numbers/protocol-numbers.xhtml)。
 
 ### 实验一逐跳封装对照
 
