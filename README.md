@@ -16,6 +16,8 @@ Containerlab 创建 4 台路由器和 2 台主机。FRR 10.3.1 的 zebra、stati
 
 配置来源：[Containerlab 接口连接](./srv6.clab.yml) · [接口地址、FRR 路由与 SID](./lab.sh)
 
+沿绿色路径查看[实验一逐跳封装对照](#实验一逐跳封装对照)：R1 → R3 与 R3 → R4。
+
 ## Segment Routing 的工作原理
 
 普通 IPv6 转发时，每台路由器根据目的地址查自己的路由表，决定下一跳。**Segment Routing（SR，分段路由）让入口节点为选中的流量指定一组按顺序执行的指令。** 每条指令称为一个段（Segment），用段标识符（SID）表示。例如，“到达某个节点”“经过指定邻接”和“解封装后交给指定下一跳”都可以是段指令。
@@ -48,6 +50,45 @@ H1 始终向 `2001:db8:40::10` 发包。变化发生在 R1，不需要修改 H1 
                2001:db8:10::10 → 2001:db8:40::10
 120–183      ICMPv6 Echo Request（64 字节，含数据）
 ```
+
+### 实验一逐跳封装对照
+
+**R1 封装一次，R3 更新已有的外层 IPv6 头和 SRH，R4 才解封装。** 两条链路上的协议层次相同。下面从以太网帧开始，按 Wireshark 展开顺序对照仓库中的两份抓包。
+
+```text
+R1 eth2 → R3 eth1                         R3 eth2 → R4 eth2
+Ethernet II（R1 → R3）                    Ethernet II（R3 → R4）
+└─ 外层 IPv6：目的 fc00:3::1              └─ 外层 IPv6：目的 fc00:4::1
+   ├─ SRH：Segments Left = 1                 ├─ SRH：Segments Left = 0
+   └─ 内层 IPv6：H1 → H2                     └─ 内层 IPv6：H1 → H2
+      └─ ICMPv6 Echo Request                    └─ ICMPv6 Echo Request
+```
+
+| 封装层与字段 | [R1 → R3：R3 eth1 收包](./captures/end.pcap) | [R3 → R4：R4 eth2 收包](./captures/dx6.pcap) |
+|---|---|---|
+| Ethernet II · 源 MAC | `aa:c1:ab:2f:61:cc`（R1 eth2） | `aa:c1:ab:d5:eb:c2`（R3 eth2） |
+| Ethernet II · 目的 MAC | `aa:c1:ab:12:3f:c0`（R3 eth1） | `aa:c1:ab:51:13:68`（R4 eth2） |
+| EtherType | `0x86dd`（IPv6） | `0x86dd`（IPv6） |
+| 外层 IPv6 · 源地址 | `2001:db8:13::1` | `2001:db8:13::1` |
+| **外层 IPv6 · 目的地址** | **`fc00:3::1`**（R3 的 End SID） | **`fc00:4::1`**（R4 的 End.DX6 SID） |
+| **外层 IPv6 · Hop Limit** | **63** | **62** |
+| 外层 IPv6 · Next Header / Payload Length | 43（Routing Header）/ 144 字节 | 43 / 144 字节 |
+| SRH · 固定头（十六进制） | `29 04 04 01 01 00 00 00` | `29 04 04 00 01 00 00 00` |
+| **SRH · Segments Left** | **1** | **0** |
+| SRH · Segment List[0] | `fc00:4::1` | `fc00:4::1` |
+| SRH · Segment List[1] | `fc00:3::1` | `fc00:3::1` |
+| 内层 IPv6 · 源地址 → 目的地址 | `2001:db8:10::10` → `2001:db8:40::10` | `2001:db8:10::10` → `2001:db8:40::10` |
+| 内层 IPv6 · Hop Limit / Next Header | 64 / 58（ICMPv6） | 64 / 58（ICMPv6） |
+| ICMPv6 · Type / Code / 序号 | 128 / 0 / 0 | 128 / 0 / 0 |
+| ICMPv6 · 标识符 / 校验和 | `0x001a` / `0xf4ba` | `0x0020` / `0xddd6` |
+
+两份抓包各记录 **198 字节**：以太网头 14 + 外层 IPv6 头 40 + SRH 40 + 内层 IPv6 头 40 + ICMPv6 头 8 + 数据 56，不含以太网 FCS。
+
+**R1 → R3：下一跳地址为什么不是外层目的地址？** R1 的封装路由指定 `via 2001:db8:13::3 dev eth2`。这个地址用于解析 R3 的入接口 MAC；写入外层 IPv6 目的地址的是首段 SID `fc00:3::1`。H2 的地址仍在内层 IPv6 头里。
+
+**R3 → R4：为什么外层源地址仍是 R1？** R3 命中本地 `End`，将 `Segments Left` 从 1 减至 0，把 `Segment List[0]` 写入外层目的地址。它经 `2001:db8:34::4` 转发，重写二层头并递减外层 Hop Limit，不重新封装。两个 SID 都保留，内层 Hop Limit 仍为 64。R4 收到后才执行 `End.DX6`，可对照 [H2 收到的内层包](./captures/inner.pcap)。
+
+> 两份示例来自独立的 ping 轮次，并非同一帧的两次采样。ICMPv6 标识符、数据和校验和的差异不是 R3 改写造成的。重建实验后 MAC 地址也可能变化。
 
 ### 逐字段读懂 SRH
 
