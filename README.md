@@ -10,15 +10,11 @@
 
 Containerlab 创建 4 台路由器和 2 台主机。FRR 10.3.1 的 zebra、staticd 管理底层静态路由；Linux `ip -6 route` 安装封装策略和本地 SID。实验不启用 IS-IS 或 BGP，也不动态分发 SID。
 
-```text
-                 R2
-              12/  \24        普通 IPv6 或 SRv6 经 R2
-H1 ---10--- R1      R4 ---40--- H2
-              13\  /34        SRv6 经 R3
-                 R3
-```
+[![实验一：六条链路两端的接口、IPv6 地址与 SRv6 本地 SID](./lab1-topology.svg)](./lab1-topology.svg)
 
-数字 N 表示 `2001:db8:N::/64`，路由器地址末尾为设备编号。H1 是 `2001:db8:10::10`，H2 是 `2001:db8:40::10`。接口见[拓扑](./srv6.clab.yml)，地址、FRR 命令和 SID 见[配置脚本](./lab.sh)。
+点击拓扑图可放大。蓝色上支路是普通 IPv6 去程，绿色下支路是实验一的 SRv6 去程；回程均经过 R2。图中 `/64` 是接口地址，紫色 `/128` 是本地 SID 路由，不是接口地址。R1 负责封装，没有配置本地 SID；R2 的 `End` SID 供后续 TE 实验使用，普通 IPv6 转发不执行它。
+
+配置来源：[Containerlab 接口连接](./srv6.clab.yml) · [接口地址、FRR 路由与 SID](./lab.sh)
 
 ## Segment Routing 的工作原理
 

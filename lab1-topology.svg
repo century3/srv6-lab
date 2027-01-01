@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="792" viewBox="0 0 1240 792" role="img" aria-labelledby="title desc">
+  <title id="title">实验一 · SRv6 接口、IPv6 地址与本地 SID</title>
+  <desc id="desc">H1 经 R1 到 R4、H2。普通 IPv6 经上方 R2，SRv6 经下方 R3。各接口和对端按连线对齐，紫色标出本地 SID。</desc>
+  <style>
+    text { font: 19px "Segoe UI","Microsoft YaHei","Noto Sans CJK SC",sans-serif; text-anchor: middle; fill: #18324b }
+    .heading { font-size: 27px; font-weight: 700 }
+    .node { font-weight: 700; font-size: 22px }
+    .port { font: bold 18px Consolas,monospace }
+    .ip { font: 19px Consolas,monospace }
+    .sid { fill: #7138a1; font-weight: 600 }
+    .top { fill: #1659a8 }
+    .bottom { fill: #006e58 }
+    .card { fill: white; stroke: #a8bbce; stroke-width: 2 }
+    .link { fill: none; stroke-width: 4 }
+  </style>
+  <rect width="1240" height="792" rx="18" fill="#f4f8fc"/>
+  <text x="620" y="42" class="heading">实验一 · SRv6 接口与地址规划</text>
+  <g class="link">
+    <path stroke="#236bc1" d="M460 208V270 M780 208V270"/>
+    <path stroke="#07846a" d="M460 512V574 M780 512V574"/>
+    <path stroke="#627c95" d="M266 391H316 M924 391H974"/>
+  </g>
+  <g id="r2">
+    <rect x="316" y="65" width="608" height="143" rx="16" fill="#e7f1ff" stroke="#236bc1" stroke-width="2"/>
+    <text x="620" y="98" class="node top">R2 · 普通 IPv6 转发</text>
+    <text x="620" y="130" class="sid">SID  fc00:2::1/128 · End（后续 TE 使用）</text>
+    <text x="460" y="161" class="port top">eth1</text>
+    <text x="460" y="189" class="ip">2001:db8:12::2/64</text>
+    <text x="780" y="161" class="port top">eth2</text>
+    <text x="780" y="189" class="ip">2001:db8:24::2/64</text>
+  </g>
+  <text x="620" y="246" class="top">普通 IPv6 · 经 R2</text>
+  <g id="h1">
+    <rect class="card" x="16" y="318" width="250" height="146" rx="16"/>
+    <text x="141" y="354" class="node">H1 · 源主机</text>
+    <text x="141" y="392" class="port">eth1</text>
+    <text x="141" y="423" class="ip">2001:db8:10::10/64</text>
+  </g>
+  <g id="r1">
+    <rect class="card" x="316" y="270" width="288" height="242" rx="16"/>
+    <text x="460" y="296" class="port top">eth1</text>
+    <text x="460" y="321" class="ip">2001:db8:12::1/64</text>
+    <text x="460" y="354" class="node">R1 · 入口封装</text>
+    <text x="460" y="381">无本地 SID</text>
+    <text x="460" y="408" class="port">eth3</text>
+    <text x="460" y="432" class="ip">2001:db8:10::1/64</text>
+    <text x="460" y="468" class="port bottom">eth2</text>
+    <text x="460" y="494" class="ip">2001:db8:13::1/64</text>
+  </g>
+  <g id="r4">
+    <rect class="card" x="636" y="270" width="288" height="242" rx="16"/>
+    <text x="780" y="296" class="port top">eth1</text>
+    <text x="780" y="321" class="ip">2001:db8:24::4/64</text>
+    <text x="780" y="354" class="node">R4 · End.DX6 解封装</text>
+    <text x="780" y="381" class="sid">SID  fc00:4::1/128</text>
+    <text x="780" y="408" class="port">eth3</text>
+    <text x="780" y="432" class="ip">2001:db8:40::4/64</text>
+    <text x="780" y="468" class="port bottom">eth2</text>
+    <text x="780" y="494" class="ip">2001:db8:34::4/64</text>
+  </g>
+  <g id="h2">
+    <rect class="card" x="974" y="318" width="250" height="146" rx="16"/>
+    <text x="1099" y="354" class="node">H2 · 目的主机</text>
+    <text x="1099" y="392" class="port">eth1</text>
+    <text x="1099" y="423" class="ip">2001:db8:40::10/64</text>
+  </g>
+  <text x="620" y="550" class="bottom">SRv6 · 经 R3</text>
+  <g id="r3">
+    <rect x="316" y="574" width="608" height="143" rx="16" fill="#e0f6ef" stroke="#07846a" stroke-width="2"/>
+    <text x="460" y="602" class="port bottom">eth1</text>
+    <text x="460" y="630" class="ip">2001:db8:13::3/64</text>
+    <text x="780" y="602" class="port bottom">eth2</text>
+    <text x="780" y="630" class="ip">2001:db8:34::3/64</text>
+    <text x="620" y="666" class="node bottom">R3 · 更新外层目的地址</text>
+    <text x="620" y="697" class="sid">SID  fc00:3::1/128 · End</text>
+  </g>
+  <text x="620" y="762" class="sid">R1 封装的 SID 执行顺序：fc00:3::1（R3） → fc00:4::1（R4）</text>
+</svg>
