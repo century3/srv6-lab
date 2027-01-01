@@ -4,6 +4,8 @@
 
 **只想看报文？** 直接下载[示例抓包](./captures)，用 Wireshark 对照下方的[观察重点](#观察重点)，无需启动虚拟机。
 
+**动手配置与验收：** [Windows 一键命令](#三个实验的验证命令) · [Linux 节点与 FRR 配置](#节点与-frr-配置) · [SRv6 策略与抓包](#srv6-策略与抓包) · [动态 TE 限速与发流](#动态-te-限速与发流)
+
 ## 实验拓扑
 
 Containerlab 创建 4 台路由器和 2 台主机。FRR 10.3.1 的 zebra、staticd 管理底层静态路由；Linux `ip -6 route` 安装封装策略和本地 SID。实验不启用 IS-IS 或 BGP，也不动态分发 SID。
@@ -216,3 +218,188 @@ Invoke-Item .\captures\dynamic.html
 一次实测中，R2 方向达到 18.24 Mbit/s（91.2%）后触发改道；随后两个出口分别约为 12.6 和 5.6 Mbit/s，H2 仍接收约 5.26 Mbit/s。背景流停止后，业务自动回到 R2。具体时间和速率随主机负载变化。
 
 成功后保留经 R2 的 SRv6 策略，结束测试流并移除限速。执行 `.\lab.ps1 sr` 可恢复经 R3 的默认策略。未完成切换与回切会报错。该实验只观测 R1 出口和 H2 接收量，不代表全路径带宽保障，也不能据此断言切换期间零丢包。
+
+## 三个实验的验证命令
+
+在 Windows PowerShell 中进入仓库根目录。首次部署执行 `.\lab.ps1 up`，已运行则跳过。以下命令按顺序执行，不要并发运行。
+
+```powershell
+docker inspect -f '{{.State.Status}}' srv6-kvm-lab  # running
+docker logs srv6-kvm-lab | Select-String 'SRV6_READY'
+
+# 实验一：先看普通路由，再验证封装、End 和 End.DX6
+.\lab.ps1 plain
+.\lab.ps1 show
+.\lab.ps1 sr
+.\lab.ps1 show
+.\lab.ps1 test
+
+# 实验二：分别指定 R2 和 R3，最后自动抓取两条路径
+.\lab.ps1 te-r2
+.\lab.ps1 show
+.\lab.ps1 te-r3
+.\lab.ps1 show
+.\lab.ps1 te
+Get-ChildItem .\captures\*.pcap
+
+# 实验三：自动注入流量、改道、回切并检查最新报告
+.\lab.ps1 dynamic
+if ($LASTEXITCODE -ne 0) { throw 'Dynamic TE failed' }
+.\lab.ps1 show
+Invoke-Item .\captures\dynamic.html
+```
+
+| 检查点 | 通过标准 |
+|---|---|
+| `plain` → `sr` | H1 两次都收到 3 个应答。R1 的 `/64` 始终经 R2；启用 SR 后新增 `2001:db8:40::10/128`，首段为 `fc00:3::1` |
+| `test` | 四轮 ping 成功，四个抓包点均有匹配报文；R3、R4 入方向的 `segleft` 依次为 1、0 |
+| `te` | R4 的 eth1、eth2 先后收到 SRH，`Segment List[1]` 分别为 `fc00:2::1`、`fc00:3::1` |
+| `dynamic` | 终端按顺序输出 `High load: R2 -> R3`、`Capacity restored: R3 -> R2`、`R2 verified`。最后一次 `show` 中 R1 的封装路由经 eth1，首段为 `fc00:2::1` |
+
+`test` 和 `te` 会覆盖同名抓包，不能仅凭文件存在判断本轮成功。若要回到初始的 R3 策略，执行 `.\lab.ps1 sr`；若要销毁虚拟机，执行 `.\lab.ps1 down`。
+
+## 节点与 FRR 配置
+
+**执行位置：以下均为 Linux Shell 命令，不是外层 PowerShell 命令。** Windows 版已由 [启动脚本](./vm/init)自动执行配置，串口只接受预设动作，无需再次配置。下面按步骤展示等价命令，供阅读或在独立 Linux 实验机上手动复现。需要 root 权限、Docker、Containerlab、支持 SRv6 的内核，以及 `iproute2`、`nsenter`、`tcpdump`、Python 3.10+ 和 `iperf3`。
+
+在仓库根目录选择一种方式：执行 `sh lab.sh up` 自动部署，或者从下面的 `containerlab deploy` 开始手动配置，**不要重复部署**。后续命令沿用同一个 Shell 中的 `node`、`ns` 函数。自动部署时跳过 `containerlab deploy` 和地址、路由配置，但仍需定义这两个函数。
+
+```sh
+node() { name=$1; shift; docker exec "clab-srv6-$name" "$@"; }
+ns() {
+    pid=$(docker inspect -f '{{.State.Pid}}' "clab-srv6-$1") || return 1
+    shift
+    nsenter -t "$pid" -n "$@"
+}
+
+containerlab deploy -t srv6.clab.yml
+containerlab inspect -t srv6.clab.yml
+```
+
+`node` 在容器内运行 FRR 和 Linux 命令；`ns` 在节点的网络命名空间中使用 Linux 实验机上的工具。确认 6 个节点均为 `running`，待 FRR 启动后执行：
+
+```sh
+for r in r1 r2 r3 r4; do
+    node "$r" sysctl -w net.ipv6.conf.all.forwarding=1
+    for dev in all eth1 eth2; do
+        node "$r" sysctl -w "net.ipv6.conf.$dev.seg6_enabled=1"
+    done
+done
+
+addr() { node "$1" ip -6 addr replace "2001:db8:$3/64" dev "$2" nodad; }
+addr h1 eth1 10::10
+addr r1 eth3 10::1
+addr r1 eth1 12::1
+addr r2 eth1 12::2
+addr r2 eth2 24::2
+addr r4 eth1 24::4
+addr r1 eth2 13::1
+addr r3 eth1 13::3
+addr r3 eth2 34::3
+addr r4 eth2 34::4
+addr r4 eth3 40::4
+addr h2 eth1 40::10
+node h1 ip -6 route replace 2001:db8:40::/64 via 2001:db8:10::1
+node h2 ip -6 route replace 2001:db8:10::/64 via 2001:db8:40::4
+```
+
+用 `vtysh` 配置 FRR 静态路由。前四条建立普通去程和回程，后四条建立 SID 前缀的可达性。
+
+```sh
+frr_route() { node "$1" vtysh -c 'configure terminal' -c "ipv6 route $2 $3"; }
+frr_route r1 2001:db8:40::/64 2001:db8:12::2
+frr_route r2 2001:db8:40::/64 2001:db8:24::4
+frr_route r4 2001:db8:10::/64 2001:db8:24::2
+frr_route r2 2001:db8:10::/64 2001:db8:12::1
+frr_route r1 fc00:2::/64 2001:db8:12::2
+frr_route r1 fc00:3::/64 2001:db8:13::3
+frr_route r2 fc00:4::/64 2001:db8:24::4
+frr_route r3 fc00:4::/64 2001:db8:34::4
+
+for r in r1 r2 r3 r4; do
+    echo "=== $r ==="
+    node "$r" ip -br -6 addr
+    node "$r" vtysh -c 'show ipv6 route static'
+done
+node h1 ping -6 -c 3 -W 2 2001:db8:40::10
+```
+
+检查静态路由的 `S>*` 标记：`S` 为静态路由，`>` 表示被选中，`*` 表示已安装到转发表。普通 IPv6 不通时，优先排查地址、转发开关和回程路由。
+
+## SRv6 策略与抓包
+
+先配置本地 SID。R2、R3 执行 `End`，R4 解封装后从 eth3 把内层 IPv6 包送给 H2。
+
+```sh
+node r2 ip -6 route replace fc00:2::1/128 encap seg6local action End dev eth2
+node r3 ip -6 route replace fc00:3::1/128 encap seg6local action End dev eth2
+node r4 ip -6 route replace fc00:4::1/128 encap seg6local action End.DX6 nh6 2001:db8:40::10 dev eth3
+for r in r2 r3 r4; do node "$r" ip -6 route show | grep seg6local; done
+```
+
+在 R1 替换同一条 `/128`，每次验证实际出口和业务连通性：
+
+```sh
+node r1 ip -6 route replace 2001:db8:40::10/128 encap seg6 mode encap \
+    segs fc00:2::1,fc00:4::1 via 2001:db8:12::2 dev eth1
+node r1 ip -6 route get 2001:db8:40::10
+node h1 ping -6 -c 3 -W 2 2001:db8:40::10
+
+node r1 ip -6 route replace 2001:db8:40::10/128 encap seg6 mode encap \
+    segs fc00:3::1,fc00:4::1 via 2001:db8:13::3 dev eth2
+node r1 ip -6 route get 2001:db8:40::10
+node h1 ping -6 -c 3 -W 2 2001:db8:40::10
+
+# 自动抓取两条路径，检查 R4 入方向 SRH；结束后保留 R3 策略
+sh lab.sh te
+tcpdump -nnvr te-r2.pcap
+tcpdump -nnvr te-r3.pcap
+```
+
+原生 Linux 脚本将抓包写入仓库根目录，Windows 包装脚本则导出到 `captures`。执行 `sh lab.sh plain` 可撤销 R1 的 `/128` 并验证普通路径。
+
+## 动态 TE 限速与发流
+
+**自动闭环**：Linux 实验机在完成上述部署后运行 `python3 -u dynamic.py`，输出 `dynamic.html`。下方命令用于单独复现限速、发流和计数器采样，不包含自动决策，**不要与控制器同时运行**。
+
+```sh
+sh lab.sh te-r2
+modprobe sch_tbf
+for dev in eth1 eth2; do
+    ns r1 tc qdisc add dev "$dev" root tbf rate 20mbit burst 32kb latency 50ms
+    ns r1 tc -s qdisc show dev "$dev"
+done
+
+# 两个一次性服务端，分别接收业务流和背景流
+ns h2 iperf3 -6 -s -1 &
+ns r2 iperf3 -6 -s -1 &
+sleep 1
+ns h1 iperf3 -6 -c 2001:db8:40::10 -u -b 5M -l 1200 -t 30 &
+business=$!
+sleep 3
+ns r1 iperf3 -6 -c 2001:db8:12::2 -u -b 12M -l 1200 -t 13 &
+background=$!
+
+# 观察两次计数器差值，再手动改道并对比
+sample() {
+    ns r1 ip -s link show dev eth1
+    ns r1 ip -s link show dev eth2
+    ns h2 ip -s link show dev eth1
+}
+sample; sleep 1; sample
+sh lab.sh te-r3
+sample; sleep 1; sample
+wait "$background"
+wait "$business"
+```
+
+切换后，R1 的 eth1 仍承载背景流，eth2 开始承载业务流，H2 的 eth1 接收字节数应持续增加。手动实验结束后，**仅删除上面成功添加的 TBF**，否则下次自动实验会因已有队列而失败。
+
+```sh
+ns r1 tc qdisc del dev eth1 root
+ns r1 tc qdisc del dev eth2 root
+ns r1 tc qdisc show
+sh lab.sh show
+```
+
+确认两个接口都不再显示 `qdisc tbf`。原生 Linux 环境完成全部实验后，可执行 `sh lab.sh down` 销毁该拓扑。
