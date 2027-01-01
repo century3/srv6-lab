@@ -51,6 +51,32 @@ H1 始终向 `2001:db8:40::10` 发包。变化发生在 R1，不需要修改 H1 
 120–183      ICMPv6 Echo Request（64 字节，含数据）
 ```
 
+### Next Header = 43 是什么意思？
+
+`Next Header` 是一个 8 位字段，告诉接收设备**紧跟当前头部的是什么**。外层 IPv6 头中的 `43`（十六进制 `0x2B`）表示接下来是路由扩展头（Routing Header）。**仅凭 43 不能判定它是 SRH**，还要看路由扩展头里的 `Routing Type`：值为 `4` 才表示 Segment Routing Header。
+
+在 Wireshark 中打开 [R3 入方向抓包](./captures/end.pcap)，从外到内依次展开各层：
+
+| 当前头部 | Next Header（十进制 / 十六进制） | 接下来解析什么 |
+|---|---|---|
+| 外层 IPv6 | `43` / `0x2B` | 路由扩展头，再由 `Routing Type = 4` 识别为 SRH |
+| SRH | `41` / `0x29` | 完整的内层 IPv6 包 |
+| 内层 IPv6 | `58` / `0x3A` | ICMPv6，本例为 Echo Request |
+
+**为什么抓包里 SRH 的第一个字节是 `29`，不是 `2B`？** `2B` 位于外层 IPv6 头中，指向 SRH。到了 SRH，首字节 `29` 已经是另一个 `Next Header` 字段，指向内层 IPv6。对照 SRH 的前 8 字节：
+
+```text
+29 04 04 01 01 00 00 00
+│  │  │  └─ Segments Left = 1：当前段之后还有一个段
+│  │  └──── Routing Type = 4：当前路由扩展头是 SRH
+│  └─────── Hdr Ext Len = 4：本例 SRH 共 40 字节
+└────────── Next Header = 0x29（十进制 41）：后面是 IPv6
+```
+
+R3 执行 `End` 时，`Segments Left` 从 1 减到 0，但 SRH 仍在，所以 [R4 入方向抓包](./captures/dx6.pcap) 的外层 `Next Header` 仍是 43。R4 执行 `End.DX6` 后，外层 IPv6 头和 SRH 一起移除。[H2 收到的包](./captures/inner.pcap) 只剩原来的内层 IPv6 头和 ICMPv6，看到的 `58` 来自内层头，并不是把外层的 `43` 改成了 `58`。
+
+其他常见值：`6` 表示 TCP，`17` 表示 UDP，`44` 表示 IPv6 分片头，`59` 表示没有下一个头部。完整列表见 [IANA 协议号注册表](https://www.iana.org/assignments/protocol-numbers/protocol-numbers.xhtml)。
+
 ### 实验一逐跳封装对照
 
 **R1 封装一次，R3 更新已有的外层 IPv6 头和 SRH，R4 才解封装。** 两条链路上的协议层次相同。下面从以太网帧开始，按 Wireshark 展开顺序对照仓库中的两份抓包。
