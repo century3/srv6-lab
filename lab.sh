@@ -46,15 +46,18 @@ ADDR
     route r2 2001:db8:40::/64 2001:db8:24::4
     route r4 2001:db8:10::/64 2001:db8:24::2
     route r2 2001:db8:10::/64 2001:db8:12::1
-    route r1 fc00:3::/64 2001:db8:13::3
-    route r3 fc00:4::/64 2001:db8:34::4
-    node r3 ip -6 route replace fc00:3::1/128 encap seg6local action End dev eth2
+    for hop in 2 3; do
+        route r1 "fc00:$hop::/64" "2001:db8:1$hop::$hop"
+        route "r$hop" fc00:4::/64 "2001:db8:${hop}4::4"
+        node "r$hop" ip -6 route replace "fc00:$hop::1/128" encap seg6local action End dev eth2
+    done
     node r4 ip -6 route replace fc00:4::1/128 encap seg6local action End.DX6 nh6 2001:db8:40::10 dev eth3
 }
 
 policy() {
+    echo "SRv6: R1 -> R$1 -> R4 (fc00:$1::1, fc00:4::1)"
     node r1 ip -6 route replace 2001:db8:40::10/128 encap seg6 mode encap \
-        segs fc00:3::1,fc00:4::1 via 2001:db8:13::3 dev eth2
+        segs "fc00:$1::1,fc00:4::1" via "2001:db8:1$1::$1" dev "eth$(($1 - 1))"
 }
 
 plain() {
@@ -87,22 +90,30 @@ case "${1:-}" in
     up)
         containerlab deploy -t srv6.clab.yml
         configure
-        policy ;;
+        policy 3 ;;
     test)
         plain
         capture r2 eth1 plain 'icmp6 and dst 2001:db8:40::10'
-        policy
+        policy 3
         capture r3 eth1 end 'ip6[6] = 43 and ip6[42] = 4 and ip6[43] = 1 and dst fc00:3::1'
         capture r4 eth2 dx6 'ip6[6] = 43 and ip6[42] = 4 and ip6[43] = 0 and dst fc00:4::1'
         capture h2 eth1 inner 'icmp6 and src 2001:db8:10::10 and dst 2001:db8:40::10' ;;
     plain) plain; probe ;;
-    sr) policy; probe ;;
+    sr|te-r3) policy 3; probe ;;
+    te-r2) policy 2; probe ;;
+    te)
+        for hop in 2 3; do
+            policy "$hop"
+            # In this two-SID SRH, bytes 66-67 hold the second hextet of Segment List[1].
+            capture r4 "eth$((hop - 1))" "te-r$hop" \
+                "ip6[6] = 43 and ip6[42] = 4 and ip6[43] = 0 and ip6[44] = 1 and dst fc00:4::1 and ip6[66:2] = $hop"
+        done ;;
     show)
         for r in r1 r2 r3 r4; do
             echo "=== $r ==="
             node "$r" vtysh -c 'show ipv6 route'
-            node "$r" ip -6 route show | grep encap || [ "$r" = r2 ] || [ "$r" = r1 ]
+            node "$r" ip -6 route show | grep encap || [ "$r" = r1 ]
         done ;;
     down) containerlab destroy -t srv6.clab.yml --cleanup ;;
-    *) echo 'Usage: sh lab.sh up|plain|sr|test|show|down' >&2; exit 2 ;;
+    *) echo 'Usage: sh lab.sh up|plain|sr|test|te-r2|te-r3|te|show|down' >&2; exit 2 ;;
 esac

@@ -1,4 +1,4 @@
-param([ValidateSet('up','show','plain','sr','test','down')][string]$Action = 'test')
+param([ValidateSet('up','show','plain','sr','test','te-r2','te-r3','te','down')][string]$Action = 'test')
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $vm = 'srv6-kvm-lab'
@@ -35,9 +35,10 @@ if ($Action -eq 'up') {
     throw 'SRv6 VM did not become ready'
 }
 RunDocker exec $vm sh /usr/local/bin/control.sh $Action
-if ($Action -eq 'test') {
+if ($Action -in 'test','te') {
+    $files = if ($Action -eq 'te') { 'te-r2.pcap','te-r3.pcap' } else { 'plain.pcap','end.pcap','dx6.pcap','inner.pcap' }
     New-Item -ItemType Directory -Force -Path .\captures | Out-Null
-    foreach ($file in 'plain.pcap','end.pcap','dx6.pcap','inner.pcap') {
+    foreach ($file in $files) {
         RunDocker exec $vm sh /usr/local/bin/control.sh $file
         RunDocker cp "${vm}:/tmp/$file" ".\captures\$file"
     }

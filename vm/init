@@ -40,8 +40,8 @@ echo SRV6_READY
 while read -r action; do
     rc=0
     case "$action" in
-        show|sr|plain|test) sh lab.sh "$action" || rc=$? ;;
-        plain.pcap|end.pcap|dx6.pcap|inner.pcap) base64 "$action" || rc=$? ;;
+        show|sr|plain|test|te-r2|te-r3|te) sh lab.sh "$action" || rc=$? ;;
+        plain.pcap|end.pcap|dx6.pcap|inner.pcap|te-r2.pcap|te-r3.pcap) base64 "$action" || rc=$? ;;
         *) rc=2 ;;
     esac
     echo "DONE $rc"
