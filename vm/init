@@ -1,0 +1,48 @@
+#!/bin/sh
+set -eu
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root
+# runc needs a movable root mount, unlike the initial kernel rootfs.
+if [ "${1:-}" != guest ]; then
+    mkdir /newroot
+    mount -t tmpfs tmpfs /newroot
+    for item in /*; do
+        [ "$item" = /newroot ] || cp -a "$item" /newroot/
+    done
+    exec /bin/busybox switch_root /newroot /init guest
+fi
+mkdir -p /proc /sys /dev
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+mkdir -p /dev/pts /sys/fs/cgroup /run /tmp /var/lib/docker
+mount -t devpts devpts /dev/pts
+mount -t cgroup2 none /sys/fs/cgroup
+mount -t tmpfs tmpfs /run
+mount -t tmpfs tmpfs /var/lib/docker
+hostname srv6-vm
+ip link set lo up
+modprobe bridge
+modprobe veth
+modprobe nf_tables
+modprobe nft_compat
+modprobe overlay
+dockerd --storage-driver=overlay2 --userland-proxy=false --iptables=false --ip-masq=false >/tmp/docker.log 2>&1 &
+until docker info >/dev/null 2>&1; do
+    kill -0 "$!" || { cat /tmp/docker.log; exit 1; }
+    sleep 1
+done
+docker load -i /frr.tar
+rm /frr.tar
+cd /lab
+sh lab.sh up
+stty -F /dev/ttyS1 raw -echo
+echo SRV6_READY
+while read -r action; do
+    rc=0
+    case "$action" in
+        show|sr|plain|test) sh lab.sh "$action" || rc=$? ;;
+        plain.pcap|end.pcap|dx6.pcap|inner.pcap) base64 "$action" || rc=$? ;;
+        *) rc=2 ;;
+    esac
+    echo "DONE $rc"
+done </dev/ttyS1 >/dev/ttyS1 2>&1

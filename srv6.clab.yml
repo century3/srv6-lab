@@ -1,0 +1,27 @@
+name: srv6
+mgmt:
+  external-access: false
+topology:
+  defaults:
+    kind: linux
+    image: quay.io/frrouting/frr:10.3.1
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "0"
+      net.ipv6.conf.default.disable_ipv6: "0"
+      net.ipv6.conf.default.accept_dad: "0"
+  nodes:
+    h1:
+      cmd: sleep infinity
+    h2:
+      cmd: sleep infinity
+    r1: {}
+    r2: {}
+    r3: {}
+    r4: {}
+  links:
+    - endpoints: ["h1:eth1", "r1:eth3"]
+    - endpoints: ["r1:eth1", "r2:eth1"]
+    - endpoints: ["r2:eth2", "r4:eth1"]
+    - endpoints: ["r1:eth2", "r3:eth1"]
+    - endpoints: ["r3:eth2", "r4:eth2"]
+    - endpoints: ["r4:eth3", "h2:eth1"]
