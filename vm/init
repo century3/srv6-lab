@@ -41,7 +41,8 @@ while read -r action; do
     rc=0
     case "$action" in
         show|sr|plain|test|te-r2|te-r3|te) sh lab.sh "$action" || rc=$? ;;
-        plain.pcap|end.pcap|dx6.pcap|inner.pcap|te-r2.pcap|te-r3.pcap) base64 "$action" || rc=$? ;;
+        dynamic) python3 -u dynamic.py || rc=$? ;;
+        plain.pcap|end.pcap|dx6.pcap|inner.pcap|te-r2.pcap|te-r3.pcap|dynamic.html) base64 "$action" || rc=$? ;;
         *) rc=2 ;;
     esac
     echo "DONE $rc"

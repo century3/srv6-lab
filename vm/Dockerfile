@@ -8,6 +8,7 @@ RUN echo https://dl-cdn.alpinelinux.org/alpine/v3.22/main >/tmp/kernel-repo && \
     find /lib/modules -name 'ip_tables.ko*' | grep ip_tables && \
     depmod "$(basename /lib/modules/*)"
 COPY --from=ghcr.io/srl-labs/clab:latest /usr/bin/containerlab /usr/bin/containerlab
+RUN apk add --no-cache python3 iperf3
 RUN ln -s containerlab /usr/bin/clab && \
     find . -xdev ! -path './boot*' ! -path './proc*' ! -path './dev*' ! -path './sys*' \
     | cpio -o -H newc > /boot/base.cpio
